@@ -73,8 +73,14 @@ struct ProgramDetail: View {
       if store.data.active != nil { Text("Finish your current workout to switch programs.") }
       Section("Week \(plan.week) · Edit prescriptions") {
         ForEach(plan.activeDays.indices, id: \.self) { i in
-          NavigationLink(plan.activeDays[i].name) {
+          NavigationLink {
             DayEditor(program: index, week: plan.week, index: i, day: plan.activeDays[i])
+          } label: {
+            VStack(alignment: .leading, spacing: 4) {
+              Text(plan.activeDays[i].name)
+              Text("\(plan.activeDays[i].lifts.count) exercises · \(plan.activeDays[i].lifts.map(\.sets).reduce(0,+)) sets")
+                .font(.caption).foregroundStyle(.secondary)
+            }
           }
         }
       }.disabled(store.data.active != nil)
@@ -103,20 +109,23 @@ struct DayEditor: View {
     Form {
       Section {
         ForEach($day.lifts) { $lift in
-          NavigationLink(lift.name) { LiftFields(lift: $lift) }
+          NavigationLink {
+            LiftFields(lift: $lift)
+          } label: {
+            VStack(alignment: .leading, spacing: 4) {
+              Text(lift.name)
+              Text(lift.prescription).font(.caption).foregroundStyle(.secondary)
+            }
+          }
         }.onDelete { day.lifts.remove(atOffsets: $0) }
           .onMove { day.lifts.move(fromOffsets: $0, toOffset: $1) }
         Button("Add exercise") { day.lifts.append(Lift("New exercise", .back)) }
+        NavigationLink("Paste exercise list") { PasteDay(day: $day) }
       }
       Toggle("Use as default for other weeks", isOn: $allWeeks)
       Button("Save day") {
         if store.update({ journal in
-          var plan = journal.programs[program]
-          var days = plan.overrides[week] ?? plan.days
-          days[index] = day
-          plan.overrides[week] = days
-          if allWeeks { plan.days[index] = day }
-          journal.programs[program] = plan
+          journal.programs[program].save(day, at: index, week: week, asDefault: allWeeks)
         }) {
           dismiss()
         }
@@ -124,6 +133,68 @@ struct DayEditor: View {
         day.lifts.isEmpty || Set(day.lifts.map(\.id)).count != day.lifts.count
           || day.lifts.contains { $0.name.trimmingCharacters(in: .whitespaces).isEmpty })
     }.navigationTitle(day.name).toolbar { EditButton() }
+  }
+}
+
+extension Lift {
+  var repLabel: String {
+    if openEnded { return "\(low)+" }
+    return low == high ? "\(low)" : "\(low)–\(high)"
+  }
+
+  var effortLabel: String {
+    effort == maxEffort ? "\(effort)" : "\(effort)–\(maxEffort)"
+  }
+
+  var prescription: String { "\(sets) × \(repLabel) · RPE \(effortLabel)" }
+}
+
+struct PasteDay: View {
+  @Environment(\.dismiss) private var dismiss
+  @Binding var day: Day
+  @State private var input = ""
+  @State private var preview: [Lift] = []
+  @State private var problem: String?
+
+  var body: some View {
+    Form {
+      Section {
+        TextEditor(text: $input).frame(minHeight: 150).autocorrectionDisabled()
+          .onChange(of: input) { _, _ in
+            preview = []
+            problem = nil
+          }
+        Button("Preview exercises") {
+          do {
+            preview = try Day.parseLifts(input)
+            problem = nil
+          } catch {
+            preview = []
+            problem = error.localizedDescription
+          }
+        }.disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        if let problem { Text(problem).foregroundStyle(.red) }
+      } header: {
+        Text("One exercise per line")
+      } footer: {
+        Text("Name, muscle, sets, reps, RPE. Example\nBench press, chest, 3, 8-10, 7-9\nCable curl, biceps, 2, 10-15, 10")
+      }
+      Section("Muscles") {
+        Text(Muscle.allCases.map(\.rawValue).joined(separator: ", ")).font(.footnote)
+      }
+      if !preview.isEmpty {
+        Section("Review") {
+          ForEach(preview) { lift in
+            LabeledContent(lift.name, value: lift.prescription)
+          }
+          Button("Use this list") {
+            day.lifts = preview
+            dismiss()
+          }
+          Text("Review the day and tap Save day to apply it.").font(.footnote)
+        }
+      }
+    }.navigationTitle("Paste exercises")
   }
 }
 
@@ -213,8 +284,8 @@ struct WorkoutView: View {
             HStack {
               Text(lift.name)
               Spacer()
-              Text("\(lift.sets) × \(lift.low)\(lift.openEnded ? "+" : "–\(lift.high)")")
-                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+              Text(lift.prescription)
+                .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
             }
           }
         }
@@ -231,6 +302,7 @@ struct SessionView: View {
   let session: Session
   let live: Bool
   @State private var expanded: UUID?
+  @State private var didOpen = false
   @State private var finishing = false
   @State private var swapping: Int?
   @FocusState private var focused: Bool
@@ -238,7 +310,6 @@ struct SessionView: View {
   var body: some View {
     ScrollView {
       LazyVStack(spacing: 10) {
-        if live { timer }
         ForEach(Array(session.exercises.enumerated()), id: \.element.id) { i, exercise in
           VStack(spacing: 10) {
             Button {
@@ -267,10 +338,19 @@ struct SessionView: View {
         }
       }.padding()
     }
+    .safeAreaInset(edge: .top, spacing: 0) {
+      if live {
+        timer.padding(.horizontal, 18).padding(.vertical, 10)
+          .background(.regularMaterial)
+      }
+    }
     .background(Color(uiColor: .systemGroupedBackground))
     .navigationTitle("Week \(session.week) · \(session.day)").navigationBarTitleDisplayMode(.inline)
     .onAppear {
-      expanded = session.exercises.first(where: { !$0.done })?.id ?? session.exercises.first?.id
+      if !didOpen {
+        didOpen = true
+        expanded = session.exercises.first(where: { !$0.done })?.id ?? session.exercises.first?.id
+      }
     }
     .toolbar {
       ToolbarItemGroup(placement: .keyboard) {
@@ -288,8 +368,7 @@ struct SessionView: View {
       if let index = swapping {
         SwapView { lift in
           store.edit(session.id) {
-            $0.exercises[index] = Exercise(lift, previous: store.data.previous[lift.id] ?? [])
-            $0.mark(index, done: false)
+            $0.substitute(index, with: lift, previous: store.data.previous[lift.id] ?? [])
             expanded = $0.exercises[index].id
           }
         }
@@ -329,19 +408,28 @@ struct SessionView: View {
 
   func detail(_ i: Int, _ e: Exercise) -> some View {
     VStack(alignment: .leading, spacing: 8) {
+      if let original = e.originalLift {
+        Text("In place of \(original.name)").font(.caption).foregroundStyle(.secondary)
+      }
+      if !live {
+        Text(e.logged.isEmpty ? "No logged sets" : "\(e.logged.count) logged · \(e.logged.map(\.volume).reduce(0, +).short) lb")
+          .font(.subheadline).foregroundStyle(.secondary)
+      }
       if !e.previous.isEmpty {
         Text("Last · \(e.previous)").font(.caption).foregroundStyle(.secondary)
       }
       Text(
-        "Target \(e.lift.low)\(e.lift.openEnded ? "+" : "–\(e.lift.high)") reps · RPE \(e.lift.effort)–\(e.lift.maxEffort)"
+        "Target \(e.lift.repLabel) reps · RPE \(e.lift.effortLabel)"
       )
       .font(.subheadline)
-      HStack {
-        Text("Set").frame(width: 24)
-        ForEach(["lb", "Reps", "RPE"], id: \.self) { Text($0).frame(maxWidth: .infinity) }
-        Text("Log").frame(width: 44)
-      }.font(.caption).foregroundStyle(.secondary)
-      ForEach(e.sets.indices, id: \.self) { j in
+      if live || !e.logged.isEmpty {
+        HStack {
+          Text("Set").frame(width: 24)
+          ForEach(["lb", "Reps", "RPE"], id: \.self) { Text($0).frame(maxWidth: .infinity) }
+          Text("Log").frame(width: 44)
+        }.font(.caption).foregroundStyle(.secondary)
+      }
+      ForEach(e.sets.indices.filter { live || e.sets[$0].logged }, id: \.self) { j in
         let set = e.sets[j]
         HStack {
           Text("\(j + 1)").frame(width: 24)
@@ -371,6 +459,14 @@ struct SessionView: View {
           Spacer()
           Menu("Options") {
             Button("Swap exercise") { swapping = i }.disabled(!e.logged.isEmpty)
+            if let original = e.originalLift {
+              Button("Return to \(original.name)") {
+                store.edit(session.id) { session in
+                  session.substitute(i, with: original, previous: store.data.previous[original.id] ?? [])
+                  expanded = session.exercises[i].id
+                }
+              }.disabled(!e.logged.isEmpty)
+            }
             Button("Remove last set") {
               store.edit(session.id) { $0.exercises[i].sets.removeLast() }
             }.disabled(e.sets.count <= 1 || e.sets.last?.logged == true)
@@ -381,12 +477,7 @@ struct SessionView: View {
           value: Binding(
             get: { e.lift.rest },
             set: { value in
-              store.edit(session.id) { s in
-                s.exercises[i].lift.rest = value
-                if s.restingExercise == e.id, let end = s.restUntil, end > Date() {
-                  s.restUntil = end.addingTimeInterval(Double(value - e.lift.rest))
-                }
-              }
+              store.edit(session.id) { $0.adjustRest(i, seconds: value) }
             }), in: 15...600, step: 15)
       }
       TextField(
@@ -412,10 +503,14 @@ struct SessionView: View {
     Binding(
       get: { session.exercises[i].sets[j][keyPath: key] },
       set: { value in
-        if let weight = value as? Double, !(0...5000).contains(weight) { return }
+        if key == \WorkSet.weight, let weight = value as? Double, !(0...5000).contains(weight) { return }
         if let reps = value as? Int, !(1...999).contains(reps) { return }
         if key == \WorkSet.rpe, let rpe = value as? Double, !(1...10).contains(rpe) { return }
-        store.edit(session.id) { $0.exercises[i].sets[j][keyPath: key] = value }
+        store.edit(session.id) { current in
+          guard current.exercises.indices.contains(i), current.exercises[i].sets.indices.contains(j),
+            current.exercises[i].sets[j].id == session.exercises[i].sets[j].id else { return }
+          current.exercises[i].sets[j][keyPath: key] = value
+        }
       })
   }
 }
@@ -435,9 +530,11 @@ struct SwapView: View {
             ForEach(Muscle.allCases) { Text($0.rawValue.capitalized).tag($0) }
           }
           Button("Use custom exercise") {
-            select(custom)
+            var lift = custom
+            lift.name = custom.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            select(lift)
             dismiss()
-          }.disabled(custom.name.isEmpty)
+          }.disabled(custom.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         Section("Exercises") {
           let lifts = store.data.programs.flatMap { $0.activeDays.flatMap(\.lifts) }

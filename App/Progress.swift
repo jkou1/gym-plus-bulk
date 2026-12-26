@@ -95,8 +95,9 @@ struct ProgressScreen: View {
   }
   var counts: [Muscle: Int] {
     let start = Date().day.days(1 - period)
-    let lifts = store.data.history.filter { $0.start >= start }.flatMap(\.exercises)
-    return lifts.reduce(into: [:]) { $0[$1.lift.muscle, default: 0] += $1.logged.count }
+    return store.data.history.filter { $0.start >= start }.reduce(into: [:]) { counts, session in
+      counts.merge(session.muscleSets, uniquingKeysWith: +)
+    }
   }
   var body: some View {
     List {
@@ -108,15 +109,20 @@ struct ProgressScreen: View {
         let data = totals
         Text(data.last!.volume.short + " lb").font(.title.bold())
         Text(monthly ? "This month" : "This week").font(.caption).foregroundStyle(.secondary)
-        Chart(data, id: \.date) { point in
-          BarMark(
-            x: .value("Date", point.date, unit: monthly ? .month : .weekOfYear),
-            y: .value("Volume", point.volume)
-          )
-          .foregroundStyle(Color.accentColor).cornerRadius(4)
-        }.frame(height: 170)
-        Text("Last 12 periods · weight × reps for logged sets").font(.caption).foregroundStyle(
-          .secondary)
+        if data.contains(where: { $0.volume > 0 }) {
+          Chart(data, id: \.date) { point in
+            BarMark(
+              x: .value("Date", point.date, unit: monthly ? .month : .weekOfYear),
+              y: .value("Volume", point.volume)
+            )
+            .foregroundStyle(Color.accentColor).cornerRadius(4)
+          }.frame(height: 170)
+          Text("Last 12 periods · weight × reps for logged sets")
+            .font(.caption).foregroundStyle(.secondary)
+        } else {
+          Text("Finish a workout with logged weights and reps to see your lifting volume.")
+            .font(.subheadline).foregroundStyle(.secondary)
+        }
       }
       Section("Muscle activity") {
         Picker("Period", selection: $period) {

@@ -46,9 +46,10 @@ struct MealsView: View {
   @State private var code: String?
   @State private var draft: Entry?
   @State private var manual = false
+  @State private var manualFood: Food?
   @State private var saveMeal = false
   @State private var name = ""
-  @State private var undo: Entry?
+  @State private var undo: [Entry] = []
   @State private var pending: String?
   var entries: [Entry] { store.data.entries.filter { $0.date.day == date.day } }
   var goal: Target? { store.data.targets.last(where: { $0.date.day <= date.day }) }
@@ -85,10 +86,12 @@ struct MealsView: View {
           Button("Manual", systemImage: "pencil") { manual = true }
         }.buttonStyle(.bordered).disabled(pending != nil)
         if pending != nil { ProgressView("Looking up product") }
-        if let undo {
-          Button("Undo · \(undo.food.name)") {
-            store.update { $0.entries.removeAll { $0.id == undo.id } }
-            self.undo = nil
+        if let last = undo.first {
+          Button(undo.count == 1 ? "Undo · \(last.food.name)" : "Undo · \(last.meal)") {
+            let ids = Set(undo.map(\.id))
+            if store.update({ $0.entries.removeAll { ids.contains($0.id) } }) {
+              undo = []
+            }
           }
         }
         TextField("Search foods, favorites and recent items", text: $query)
@@ -118,6 +121,9 @@ struct MealsView: View {
         let items = entries.filter { $0.meal == group }
         if !items.isEmpty {
           Section {
+            let total = items.map(\.total).reduce(Nutrients(), +)
+            Text("Protein \(total.protein.short) g · Carbs \(total.carbs.short) g · Fat \(total.fat.short) g")
+              .font(.subheadline).foregroundStyle(.secondary)
             ForEach(items) { item in
               Button {
                 draft = item
@@ -133,7 +139,9 @@ struct MealsView: View {
                 }
               }.swipeActions {
                 Button("Delete", role: .destructive) {
-                  store.update { $0.entries.removeAll { $0.id == item.id } }
+                  if store.update({ $0.entries.removeAll { $0.id == item.id } }) {
+                    undo.removeAll { $0.id == item.id }
+                  }
                 }
               }
             }
@@ -151,20 +159,11 @@ struct MealsView: View {
         Section("Saved meals") {
           ForEach(store.data.meals) { saved in
             NavigationLink(saved.name) {
-              List {
-                ForEach(saved.entries) {
-                  Text("\($0.food.name) · \($0.quantity.short) \($0.food.unit)")
-                }
-                Macros(total: saved.entries.map(\.total).reduce(Nutrients(), +))
-                Button("Add to \(meal)") {
-                  store.update { journal in
-                    journal.entries += saved.entries.map {
-                      Entry(date: date, meal: meal, food: $0.food, quantity: $0.quantity)
-                    }
-                  }
-                  store.tab = 1
-                }
-              }.navigationTitle(saved.name)
+              SavedMealReview(saved: saved, date: date, meal: meal) { entries in
+                guard store.update({ $0.entries += entries }) else { return false }
+                undo = entries
+                return true
+              }
             }.swipeActions {
               Button("Delete", role: .destructive) {
                 store.update { $0.meals.removeAll { $0.id == saved.id } }
@@ -176,7 +175,7 @@ struct MealsView: View {
     }
     .navigationTitle("Meals")
     .onChange(of: date) { _, _ in
-      undo = nil
+      undo = []
       pending = nil
     }
     .sheet(isPresented: $scanning, onDismiss: lookup) {
@@ -184,27 +183,37 @@ struct MealsView: View {
         Scanner { raw in
           code = raw
           scanning = false
+        } unavailable: {
+          scanning = false
+          store.error = "The scanner could not start. Try search or manual entry."
         }
         .navigationTitle("Scan product").navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Cancel") { scanning = false } }
       }
     }
-    .sheet(isPresented: $manual) {
-      ManualFood { food in
-        manual = false
+    .sheet(isPresented: $manual, onDismiss: {
+      if let food = manualFood {
+        manualFood = nil
         choose(food)
+      }
+    }) {
+      ManualFood { food in
+        manualFood = food
+        manual = false
       }
     }
     .sheet(item: $draft) { entry in
       PortionView(entry: entry) { item in
+        guard draft?.id == item.id else { return }
+        let existing = store.data.entries.firstIndex { $0.id == item.id }
         if store.update({ journal in
-          if let i = journal.entries.firstIndex(where: { $0.id == item.id }) {
-            journal.entries[i] = item
+          if let existing {
+            journal.entries[existing] = item
           } else {
             journal.entries.append(item)
-            undo = item
           }
         }) {
+          if existing == nil { undo = [item] }
           draft = nil
           query = ""
         }
@@ -267,6 +276,32 @@ struct MealsView: View {
   }
 }
 
+struct SavedMealReview: View {
+  @Environment(\.dismiss) private var dismiss
+  let saved: SavedMeal
+  let date: Date
+  let meal: String
+  let save: ([Entry]) -> Bool
+  @State private var added = false
+
+  var body: some View {
+    List {
+      ForEach(saved.entries) {
+        Text("\($0.food.name) · \($0.quantity.short) \($0.food.unit)")
+      }
+      Macros(total: saved.entries.map(\.total).reduce(Nutrients(), +))
+      Button("Add to \(meal)") {
+        guard !added else { return }
+        let entries = saved.entries.map {
+          Entry(date: date, meal: meal, food: $0.food, quantity: $0.quantity)
+        }
+        added = save(entries)
+        if added { dismiss() }
+      }.disabled(added)
+    }.navigationTitle(saved.name)
+  }
+}
+
 struct ManualFood: View {
   @Environment(\.dismiss) private var dismiss
   let complete: (Food) -> Void
@@ -295,6 +330,15 @@ struct PortionView: View {
   @State var entry: Entry
   let confirm: (Entry) -> Void
   @State private var grams = false
+  @State private var amountText = ""
+  @FocusState private var editing: Bool
+  var factor: Double { grams ? entry.food.grams ?? 1 : 1 }
+  var amount: Double? {
+    guard let value = try? Double(amountText, format: .number), value > 0, value.isFinite else {
+      return nil
+    }
+    return value / factor
+  }
   var saved: Bool { store.data.entries.contains(where: { $0.id == entry.id }) }
   var favorite: Bool { store.data.favorites.contains(where: { $0.id == entry.food.id }) }
   var body: some View {
@@ -302,28 +346,41 @@ struct PortionView: View {
       Form {
         Section {
           Text(entry.food.name).font(.title2.bold())
+          if entry.food.id.hasPrefix("USDA-") {
+            Text("USDA FoodData Central").font(.caption).foregroundStyle(.secondary)
+          } else if Product.code(entry.food.id) != nil {
+            Text("Open Food Facts").font(.caption).foregroundStyle(.secondary)
+          }
           Picker("Meal", selection: $entry.meal) { ForEach(mealNames, id: \.self) { Text($0) } }
           if let size = entry.food.grams {
             Text("One serving · \(size.short) g").foregroundStyle(.secondary)
             Toggle("Enter grams", isOn: $grams)
           }
-          let factor = grams ? entry.food.grams ?? 1 : 1
           LabeledContent(grams ? "Grams" : "Quantity · \(entry.food.unit)") {
-            TextField(
-              "Amount",
-              value: Binding(
-                get: { entry.quantity * factor },
-                set: { entry.quantity = $0 / factor }), format: .number
-            )
-            .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+            TextField("Amount", text: $amountText)
+              .keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($editing)
           }
           if let amount = entry.food.package, amount > 0 {
-            Button("Whole package · \(amount.short) \(entry.food.unit)") { entry.quantity = amount }
+            Button("Whole package · \(amount.short) \(entry.food.unit)") {
+              entry.quantity = amount
+              amountText = (amount * factor).formatted(.number.precision(.fractionLength(0...6)))
+            }
           }
         }
-        Section("Nutrition preview") { Macros(total: entry.total) }
-        Button(saved ? "Save changes" : "Add to diary") { confirm(entry) }
-          .disabled(entry.quantity <= 0 || !entry.total.valid).buttonStyle(.borderedProminent)
+        Section("Nutrition preview") {
+          if let amount, entry.food.portion(amount).valid {
+            Macros(total: entry.food.portion(amount))
+          } else {
+            Text("Enter a valid quantity").foregroundStyle(.secondary)
+          }
+        }
+        Button(saved ? "Save changes" : "Add to diary") {
+          guard let amount else { return }
+          entry.quantity = amount
+          confirm(entry)
+        }
+        .disabled(amount.map { !entry.food.portion($0).valid } ?? true)
+        .buttonStyle(.borderedProminent)
         Button(
           favorite ? "Remove favorite" : "Save favorite",
           systemImage: favorite ? "star.fill" : "star"
@@ -336,7 +393,26 @@ struct PortionView: View {
             }
           }
         }
-      }.navigationTitle("Confirm portion").toolbar { Button("Cancel") { dismiss() } }
+      }
+      .onAppear {
+        amountText = (entry.quantity * factor).formatted(.number.precision(.fractionLength(0...6)))
+      }
+      .onChange(of: grams) { wasGrams, _ in
+        let previousFactor = wasGrams ? entry.food.grams ?? 1 : 1
+        if let value = try? Double(amountText, format: .number) {
+          amountText = (value / previousFactor * factor).formatted(.number.precision(.fractionLength(0...6)))
+        }
+      }
+      .navigationTitle("Confirm portion")
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button("Cancel") { dismiss() }
+        }
+        ToolbarItemGroup(placement: .keyboard) {
+          Spacer()
+          Button("Done") { editing = false }
+        }
+      }
     }
   }
 }

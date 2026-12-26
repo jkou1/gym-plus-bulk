@@ -27,7 +27,10 @@ extension Store {
         }
         update { journal in
           journal.weights.removeAll { $0.imported }
-          journal.weights += weights.filter { !journal.ignored.contains($0.id) && $0.kg > 0 }
+          var seen = Set(journal.weights.map(\.id))
+          journal.weights += weights.filter {
+            !journal.ignored.contains($0.id) && $0.kg > 0 && seen.insert($0.id).inserted
+          }
         }
       } catch {
         self.error = "Unable to read weight. Check Health permissions or enter a weight manually."
@@ -55,6 +58,21 @@ struct WeightView: View {
           !$0.imported && $0.date.day == imported.date.day && abs($0.kg - imported.kg) < 0.15
         }
     }
+  }
+
+  func adjustmentStatus(_ trend: Trend) -> String {
+    guard let current else { return "Set a daily target to start tracking your goal." }
+    if !duplicates.isEmpty { return "Review possible duplicate weigh-ins before adjusting your target." }
+    if trend.daysLogged < 10 || trend.weighInDays.contains(where: { $0 < 3 }) {
+      return "Log meals on 10 of the last 14 days and weigh in on 3 days each week."
+    }
+    if current.date.day > Date().day.days(-14) {
+      return "Review again after 14 full days on your current target."
+    }
+    if let intake = trend.intake, abs(intake - current.values.calories) > current.values.calories * 0.1 {
+      return "Your logged intake differs from your target by more than 10%. Review your meal log first."
+    }
+    return "Keep your current targets."
   }
 
   var body: some View {
@@ -92,13 +110,20 @@ struct WeightView: View {
           }
         }
       }
-      Section("Last 7 complete days") {
-        if let average = trend.average { LabeledContent("Average", value: average.short + " kg") }
+      Section("Weight trend") {
+        let trend = self.trend
+        if let average = trend.average { LabeledContent("7-day average", value: average.short + " kg") }
         if let change = trend.change {
           LabeledContent("Weekly change", value: change.short + " kg")
         }
         if let intake = trend.intake {
-          LabeledContent("Average logged intake", value: intake.short + " kcal")
+          LabeledContent("Average on logged days", value: intake.short + " kcal")
+        }
+        LabeledContent("Meal days · last 14", value: "\(trend.daysLogged)/14")
+        LabeledContent("Weigh-in days · each week",
+          value: trend.weighInDays.map(String.init).joined(separator: " / "))
+        if let current {
+          LabeledContent("Weekly goal", value: current.profile.weeklyKG.short + " kg")
         }
         if let values = trend.suggestion, let current, duplicates.isEmpty {
           Text(
@@ -110,10 +135,7 @@ struct WeightView: View {
             proposed = values
           }
         } else {
-          Text(
-            "For adjustments, log at least three weigh-ins each week and ten days of meals over two weeks. Keep intake close to your current target."
-          )
-          .font(.footnote).foregroundStyle(.secondary)
+          Text(adjustmentStatus(trend)).font(.footnote).foregroundStyle(.secondary)
         }
       }
       if let current { Section("Current daily targets") { Macros(total: current.values) } }
@@ -142,7 +164,7 @@ struct WeightView: View {
           adjustment = false
           proposed = profile.estimate
         }
-        .disabled(!profile.valid)
+        .disabled(!profile.valid || !profile.estimate.valid)
       }.keyboardType(.decimalPad).multilineTextAlignment(.trailing)
       Section("Weigh-ins") {
         ForEach(weights) { item in
@@ -170,7 +192,10 @@ struct WeightView: View {
       NavigationStack {
         Form {
           if let proposed {
-            Macros(total: proposed)
+            if adjustment, let current {
+              Section("Current daily targets") { Macros(total: current.values) }
+            }
+            Section("Proposed daily targets") { Macros(total: proposed) }
             Button("Approve targets") {
               let target = Target(date: Date().day, profile: profile, values: proposed)
               if store.update({ $0.targets.append(target) }) { self.proposed = nil }

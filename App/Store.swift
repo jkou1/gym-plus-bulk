@@ -123,7 +123,11 @@ import UserNotifications
           description: Text(startupError))
       } else {
         ProgressView().task {
-          do { store = try Store(container: ModelContainer(for: Snapshot.self)) } catch {
+          do {
+            let loaded = try Store(container: ModelContainer(for: Snapshot.self))
+            store = loaded
+            if loaded.data.health { loaded.importWeights() }
+          } catch {
             startupError = error.localizedDescription
           }
         }

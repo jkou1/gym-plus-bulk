@@ -5,7 +5,7 @@ public enum Muscle: String, Codable, CaseIterable, Identifiable, Sendable {
   public var id: String { rawValue }
 }
 
-public struct Lift: Codable, Identifiable, Sendable {
+public struct Lift: Codable, Identifiable, Sendable, Equatable {
   public var id: String { name.lowercased() }
   public var name: String
   public var muscle: Muscle
@@ -32,13 +32,54 @@ public struct Lift: Codable, Identifiable, Sendable {
   }
 }
 
-public struct Day: Codable, Identifiable, Sendable {
+public struct Day: Codable, Identifiable, Sendable, Equatable {
   public var id: String { name }
   public var name: String
   public var lifts: [Lift]
   public init(_ name: String, _ lifts: [Lift]) {
     self.name = name
     self.lifts = lifts
+  }
+}
+
+extension Day {
+  public struct InvalidExercise: LocalizedError {
+    let line: Int
+    public var errorDescription: String? {
+      "Check line \(line). Use a unique name, a listed muscle, 1–20 sets, 1–100 reps and RPE 1–10."
+    }
+  }
+
+  public static func parseLifts(_ input: String) throws -> [Lift] {
+    var lifts: [Lift] = []
+    var names = Set<String>()
+    let lines = input.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines)
+    for (offset, raw) in lines.enumerated() {
+      if raw.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+      let fields = raw.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+      guard fields.count == 5, !fields[0].isEmpty, names.insert(fields[0].lowercased()).inserted,
+        let muscle = Muscle(rawValue: fields[1].lowercased()),
+        let sets = Int(fields[2]), (1...20).contains(sets),
+        let reps = range(fields[3], maximum: 100, openEnded: true),
+        let effort = range(fields[4], maximum: 10, openEnded: false)
+      else { throw InvalidExercise(line: offset + 1) }
+      var lift = Lift(fields[0], muscle, sets, reps.lowerBound, reps.upperBound,
+                      effort.lowerBound, effort.upperBound)
+      lift.openEnded = fields[3].hasSuffix("+")
+      lifts.append(lift)
+    }
+    return lifts
+  }
+
+  private static func range(_ text: String, maximum: Int, openEnded: Bool) -> ClosedRange<Int>? {
+    let value = text.replacingOccurrences(of: "–", with: "-")
+    if openEnded, value.hasSuffix("+"), let low = Int(value.dropLast()), (1...maximum).contains(low) {
+      return low...low
+    }
+    let ends = value.components(separatedBy: "-").map { $0.trimmingCharacters(in: .whitespaces) }
+    guard ends.count <= 2, let low = Int(ends[0]), let high = Int(ends[ends.count - 1]),
+          low > 0, low <= high, high <= maximum else { return nil }
+    return low...high
   }
 }
 
@@ -50,6 +91,20 @@ public struct Program: Codable, Identifiable, Sendable {
   public var index = 0
   public var overrides: [Int: [Day]] = [:]
   public var activeDays: [Day] { overrides[week] ?? days }
+
+  // Preserve existing week overrides while applying the new default to unedited days.
+  public mutating func save(_ day: Day, at index: Int, week: Int, asDefault: Bool) {
+    var schedule = overrides[week] ?? days
+    schedule[index] = day
+    overrides[week] = schedule
+    if asDefault {
+      let old = days[index]
+      days[index] = day
+      for other in overrides.keys where other != week && overrides[other]?[index] == old {
+        overrides[other]?[index] = day
+      }
+    }
+  }
   public var next: Day { activeDays[index] }
 
   public mutating func advance() {
@@ -182,6 +237,7 @@ public struct Exercise: Identifiable, Codable, Sendable {
   public var done = false
   public var note = ""
   public var previous = ""
+  public var originalLift: Lift?
   public var logged: [WorkSet] { sets.filter(\.logged) }
 
   public init(_ lift: Lift, previous: [WorkSet] = []) {
@@ -215,7 +271,15 @@ public struct Session: Identifiable, Codable, Sendable {
   public var restingExercise: UUID?
   public var readyAt: Date?
   public var end: Date?
-  public var deadline: Date? { readyAt?.addingTimeInterval(1800) }
+  public var deadline: Date? {
+    guard !exercises.isEmpty, exercises.allSatisfy(\.done) else { return nil }
+    return readyAt?.addingTimeInterval(1800)
+  }
+  public var muscleSets: [Muscle: Int] {
+    exercises.reduce(into: [:]) { counts, exercise in
+      counts[exercise.lift.muscle, default: 0] += exercise.logged.count
+    }
+  }
   public var volume: Double { exercises.flatMap(\.sets).reduce(0) { $0 + $1.volume } }
   public init(_ plan: Program, prior: [String: [WorkSet]], start: Date = Date()) {
     self.program = plan.id
@@ -238,6 +302,29 @@ public struct Session: Identifiable, Codable, Sendable {
     restUntil = checked ? now.addingTimeInterval(Double(exercises[index].lift.rest)) : nil
   }
 
+  public mutating func substitute(_ index: Int, with lift: Lift, previous: [WorkSet]) {
+    let current = exercises[index]
+    guard current.logged.isEmpty else { return }
+    var replacement = Exercise(lift, previous: previous)
+    let original = current.originalLift ?? current.lift
+    replacement.originalLift = lift.id == original.id ? nil : original
+    replacement.note = current.note
+    exercises[index] = replacement
+    if restingExercise == current.id {
+      restUntil = nil
+      restingExercise = nil
+    }
+    mark(index, done: false)
+  }
+
+  public mutating func adjustRest(_ index: Int, seconds: Int, at now: Date = Date()) {
+    let exercise = exercises[index]
+    exercises[index].lift.rest = seconds
+    if restingExercise == exercise.id, let end = restUntil, end > now {
+      restUntil = max(now, end.addingTimeInterval(Double(seconds - exercise.lift.rest)))
+    }
+  }
+
   public mutating func addSet(_ index: Int) {
     let last = exercises[index].sets.last
     exercises[index].sets.append(WorkSet(weight: last?.weight ?? 0, reps: last?.reps ?? 1))
@@ -246,7 +333,7 @@ public struct Session: Identifiable, Codable, Sendable {
 
   public mutating func finish(at now: Date = Date(), manual: Bool = false) -> Bool {
     guard end == nil, manual || (deadline.map { now >= $0 } ?? false) else { return false }
-    end = readyAt ?? now
+    end = deadline == nil ? now : readyAt
     restUntil = nil
     restingExercise = nil
     return true

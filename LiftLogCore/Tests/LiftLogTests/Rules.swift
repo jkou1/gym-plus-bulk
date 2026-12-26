@@ -131,3 +131,112 @@ import Training
   #expect(food.portion(2) == Nutrients(320, 50, 12, 8))
   #expect(throws: (any Error).self) { try Product.decode(Data("{}".utf8), code: "example") }
 }
+
+@Test func fullCycleWithRecovery() throws {
+  var journal = Journal()
+  let time = Date(timeIntervalSince1970: 1_800_000_000)
+  let lifts = journal.program.next.lifts
+  let first = lifts[0]
+  journal.recent[first.id] = [WorkSet(weight: 20, reps: first.high)]
+  let order = ["Upper 1", "Lower 1", "Upper 2", "Lower 2"]
+  for (i, day) in order.enumerated() {
+    let start = time.addingTimeInterval(Double(i) * 86400)
+    var session = Session(journal.program, prior: journal.previous, start: start)
+    #expect(session.day == day)
+    if i == 0 {
+      #expect(session.exercises[0].sets[0].weight == 25)
+      #expect(session.volume == 0)
+      session.exercises[0].sets[0].reps = 12
+      session.log(0, set: 0, at: start)
+      let rest = session.restUntil
+      session.adjustRest(1, seconds: 120, at: start)
+      #expect(session.restUntil == rest)
+      session.adjustRest(0, seconds: 105, at: start)
+      #expect(session.restUntil == start.addingTimeInterval(105))
+      session.exercises[1].note = "Busy station"
+      let alternative = Lift("Bench press", .chest, 3, 8, 10)
+      session.substitute(1, with: alternative, previous: [])
+      #expect(session.exercises[1].originalLift?.id == lifts[1].id)
+      #expect(session.exercises[1].originalLift?.rest == 120)
+      #expect(session.exercises[1].note == "Busy station")
+      for j in 0..<3 {
+        session.exercises[1].sets[j].weight = 100
+        session.log(1, set: j, at: start)
+      }
+      #expect(session.muscleSets[.chest] == 3)
+      #expect(session.volume == 2700)
+      journal.active = session
+      let file = try Vault.seal(journal, password: "test password")
+      journal = try Vault.unseal(file, password: "test password")
+      journal = try Vault.unseal(file, password: "test password")
+      session = try #require(journal.active)
+      #expect(session.exercises[0].logged.count == 1)
+      #expect(session.exercises[0].logged[0].reps == 12)
+      #expect(session.volume == 2700)
+    }
+    for j in session.exercises.indices {
+      session.mark(j, done: true, at: start.addingTimeInterval(4200))
+    }
+    session.exercises[0].note = "Correction"
+    #expect(session.deadline == start.addingTimeInterval(6000))
+    session.mark(0, done: false, at: start.addingTimeInterval(4800))
+    #expect(session.deadline == nil)
+    session.mark(0, done: true, at: start.addingTimeInterval(5100))
+    journal.active = session
+    journal.finish(now: start.addingTimeInterval(10800))
+    journal.finish(now: start.addingTimeInterval(10800))
+    #expect(journal.history.count == i + 1)
+    #expect(journal.history.last?.end == start.addingTimeInterval(5100))
+  }
+  #expect(journal.program.week == 2)
+  #expect(journal.program.next.name == "Upper 1")
+  #expect(journal.previous[first.id]?.first?.reps == 12)
+  #expect(journal.program.next.lifts[1] == lifts[1])
+  #expect(journal.history.flatMap(\.exercises).flatMap(\.logged).count == 4)
+  #expect(journal.valid)
+}
+
+@Test func editedWeekAndPastedPrescriptions() throws {
+  let lifts = try Day.parseLifts("Bench press, chest, 3, 8–10, 7-9\nSissy squat, quads, 2, 1+, 10")
+  #expect(lifts[0].high == 10 && lifts[0].effort == 7)
+  #expect(lifts[1].openEnded)
+  #expect(throws: Day.InvalidExercise.self) { try Day.parseLifts("Bench, chest, 3, 10-8, 8") }
+  #expect(throws: Day.InvalidExercise.self) { try Day.parseLifts("Bench, chest, 3, 8, 8\nBENCH, chest, 1, 8, 8") }
+  var plan = Program.library[0]
+  let edited = Day("Upper 1", lifts)
+  plan.save(edited, at: 0, week: 2, asDefault: false)
+  plan.save(plan.days[1], at: 1, week: 3, asDefault: false)
+  let replacement = Day("Upper 1", [Lift("Cable row", .back)])
+  plan.save(replacement, at: 0, week: 1, asDefault: true)
+  #expect(plan.overrides[2]?[0] == edited)
+  #expect(plan.overrides[3]?[0] == replacement)
+}
+
+@Test func sparseIntake() {
+  let now = Date()
+  let food = Food(name: "Yogurt", nutrients: Nutrients(150, 15, 18, 2))
+  let meals = [Entry(date: now.addingTimeInterval(-86400), meal: "Lunch", food: food, quantity: 2)]
+  let trend = Trend(weights: [], entries: meals, target: nil, today: now)
+  #expect(trend.intake == 300)
+  #expect(trend.daysLogged == 1)
+  #expect(trend.suggestion == nil)
+  #expect(meals.first?.total == Nutrients(300, 30, 36, 4))
+}
+
+@Test func programOrderAndProgression() {
+  let orders = [
+    ["Upper 1", "Lower 1", "Upper 2", "Lower 2"],
+    ["Upper 1", "Lower 1", "Upper 2", "Lower 2"],
+    ["Lower 1", "Upper 1", "Lower 2", "Upper 2"],
+    ["Lower 1", "Upper 1", "Lower 2", "Upper 2"],
+    ["Push", "Pull", "Legs", "Upper", "Lower"]
+  ]
+  #expect(Program.library.map { $0.days.map(\.name) } == orders)
+  let lift = Lift("Bench", .chest, 1, 8, 10)
+  for reps in 8...9 {
+    let prior = [WorkSet(weight: 135, reps: reps)]
+    #expect(Exercise(lift, previous: prior).sets[0].reps == reps + 1)
+    let hard = [WorkSet(weight: 135, reps: reps, rpe: 10)]
+    #expect(Exercise(lift, previous: hard).sets[0].reps == reps)
+  }
+}

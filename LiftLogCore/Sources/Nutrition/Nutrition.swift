@@ -112,6 +112,8 @@ public struct Trend: Sendable {
   public var change: Double?
   public var suggestion: Nutrients?
   public var intake: Double?
+  public var daysLogged: Int
+  public var weighInDays: [Int]
   public init(
     weights: [Weight], entries: [Entry], target: Target?, today: Date, calendar: Calendar = .current
   ) {
@@ -130,13 +132,18 @@ public struct Trend: Sendable {
     let meals = Dictionary(grouping: entries.filter { $0.date >= day(-14) && $0.date < start }) {
       calendar.startOfDay(for: $0.date)
     }
-    guard let target, target.date <= day(-14), let change, meals.count >= 10 else { return }
+    daysLogged = meals.count
+    let days = Set(weights.map { calendar.startOfDay(for: $0.date) })
+    weighInDays = [
+      (-14 ..< -7).filter { days.contains(day($0)) }.count,
+      (-7..<0).filter { days.contains(day($0)) }.count
+    ]
+    guard !meals.isEmpty else { return }
     let calories =
       meals.values.flatMap { $0 }.reduce(0) { $0 + $1.total.calories } / Double(meals.count)
     intake = calories
-    let days = Set(weights.map { calendar.startOfDay(for: $0.date) })
-    guard (-14 ..< -7).filter({ days.contains(day($0)) }).count >= 3,
-      (-7..<0).filter({ days.contains(day($0)) }).count >= 3,
+    guard let target, target.date <= day(-14), let change, meals.count >= 10,
+      weighInDays.allSatisfy({ $0 >= 3 }),
       abs(calories - target.values.calories) <= target.values.calories * 0.1
     else { return }
     let gap = target.profile.weeklyKG - change

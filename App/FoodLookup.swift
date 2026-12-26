@@ -5,6 +5,7 @@ import VisionKit
 
 struct Scanner: UIViewControllerRepresentable {
   let found: (String) -> Void
+  let unavailable: () -> Void
 
   func makeCoordinator() -> Coordinator { Coordinator(found) }
 
@@ -15,7 +16,11 @@ struct Scanner: UIViewControllerRepresentable {
       isHighFrameRateTrackingEnabled: false, isHighlightingEnabled: true
     )
     controller.delegate = context.coordinator
-    do { try controller.startScanning() } catch { context.coordinator.failed = true }
+    do {
+      try controller.startScanning()
+    } catch {
+      Task { @MainActor in unavailable() }
+    }
     return controller
   }
 
@@ -28,7 +33,6 @@ struct Scanner: UIViewControllerRepresentable {
 
   final class Coordinator: NSObject, DataScannerViewControllerDelegate {
     let found: (String) -> Void
-    var failed = false
     var delivered = false
     init(_ found: @escaping (String) -> Void) { self.found = found }
     func dataScanner(
