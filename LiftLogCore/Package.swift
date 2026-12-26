@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-  name: "LiftLog",
+  name: "LiftLogCore",
   platforms: [.iOS(.v17), .macOS(.v14)],
   products: [
     .library(name: "JournalKit", targets: ["JournalKit"]),

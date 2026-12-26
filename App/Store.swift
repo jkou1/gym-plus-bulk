@@ -11,7 +11,9 @@ import UserNotifications
 }
 
 @MainActor @Observable final class Store {
-  private let context: ModelContext
+  // The container must outlive the context and its persisted Snapshot.
+  private let container: ModelContainer
+  private var context: ModelContext { container.mainContext }
   private let record: Snapshot
   private(set) var data: Journal
   var error: String?
@@ -19,7 +21,8 @@ import UserNotifications
   var revision = 0
 
   init(container: ModelContainer) throws {
-    context = container.mainContext
+    self.container = container
+    let context = container.mainContext
     context.autosaveEnabled = false
     let rows = try context.fetch(FetchDescriptor<Snapshot>())
     if let existing = rows.first {

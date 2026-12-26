@@ -1,11 +1,11 @@
 # LiftLog
 
-Personal iPhone workout and meal tracker. The app uses SwiftUI, SwiftData, Swift Charts, VisionKit and HealthKit. The minimum deployment target is iOS 17. The Xcode project and the Swift package share this folder.
+Personal iPhone workout and meal tracker. The app uses SwiftUI, SwiftData, Swift Charts, VisionKit and HealthKit. The minimum deployment target is iOS 17. The Xcode project uses the local Swift package in `LiftLogCore/`.
 
 ## First run
 
 1. Open Xcode on the Mac and review its license. Complete the first launch setup and install the iOS platform if prompted. Xcode 27.3 and the iPhone SDK were present during development.
-2. Open this folder in VS Code. Install the recommended Swift extension from the Swift project. Run `swift test` in the integrated terminal or select **Test training and nutrition** from Run Task.
+2. Open this folder in VS Code. Install the recommended Swift extension from the Swift project. Run `swift test --package-path LiftLogCore` in the integrated terminal or select **Test training and nutrition** from Run Task.
 3. Open `LiftLog.xcodeproj` in Xcode. Select the LiftLog scheme and an iPhone simulator. Run the app with Command-R. The simulator can exercise manual food and weight entry.
 4. For a physical phone, add your Apple Account under Xcode Settings → Accounts. Select the LiftLog target → Signing & Capabilities. Choose your Personal Team and leave automatic signing enabled. If necessary, change the bundle identifier to one you control. Keep that identifier and team consistent for subsequent installs.
 5. Connect and unlock the iPhone, trust the Mac if asked, and follow Xcode’s Developer Mode instructions. Select the phone and run the app. Allow camera access when scanning. Enable weight reading in Meals → Weight and targets. Allow notifications for rest alerts.

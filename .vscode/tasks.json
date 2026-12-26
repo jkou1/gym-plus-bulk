@@ -5,7 +5,7 @@
             "label": "Test training and nutrition",
             "type": "process",
             "command": "swift",
-            "args": ["test"],
+            "args": ["test", "--package-path", "LiftLogCore"],
             "group": { "kind": "test", "isDefault": true }
         },
         {

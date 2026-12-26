@@ -54,10 +54,16 @@ struct MealsView: View {
   var goal: Target? { store.data.targets.last(where: { $0.date.day <= date.day }) }
   var products: [Food] {
     let saved = store.data.favorites + store.data.entries.reversed().map(\.food)
+    let candidates = query.isEmpty ? saved : saved + Catalog.foods
+    let limit = query.isEmpty ? 12 : 80
     var ids = Set<String>()
-    return (saved + Catalog.foods).lazy.filter {
-      (query.isEmpty || $0.name.localizedStandardContains(query)) && ids.insert($0.id).inserted
-    }.prefix(query.isEmpty ? min(12, saved.count) : 80).map { $0 }
+    var matches: [Food] = []
+    for food in candidates where query.isEmpty || food.name.localizedStandardContains(query) {
+      guard ids.insert(food.id).inserted else { continue }
+      matches.append(food)
+      if matches.count == limit { break }
+    }
+    return matches
   }
 
   var body: some View {
