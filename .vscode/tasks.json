@@ -1,0 +1,19 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Test training and nutrition",
+            "type": "process",
+            "command": "swift",
+            "args": ["test"],
+            "group": { "kind": "test", "isDefault": true }
+        },
+        {
+            "label": "Build iPhone simulator",
+            "type": "process",
+            "command": "xcodebuild",
+            "args": ["-project", "LiftLog.xcodeproj", "-scheme", "LiftLog", "-destination", "generic/platform=iOS Simulator", "build"],
+            "group": { "kind": "build", "isDefault": true }
+        }
+    ]
+}

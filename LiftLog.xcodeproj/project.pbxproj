@@ -1,0 +1,50 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 60;
+    objects = {
+        A00000000000000000000023 = {isa = XCSwiftPackageProductDependency; package = A00000000000000000000010; productName = JournalKit; };
+        A00000000000000000000033 = {isa = PBXBuildFile; productRef = A00000000000000000000023; };
+		A00000000000000000000100 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		A00000000000000000000200 = {isa = PBXBuildFile; fileRef = A00000000000000000000100; };
+		A00000000000000000000101 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workout.swift; sourceTree = "<group>"; };
+		A00000000000000000000201 = {isa = PBXBuildFile; fileRef = A00000000000000000000101; };
+		A00000000000000000000102 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Meals.swift; sourceTree = "<group>"; };
+		A00000000000000000000202 = {isa = PBXBuildFile; fileRef = A00000000000000000000102; };
+		A00000000000000000000103 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodLookup.swift; sourceTree = "<group>"; };
+		A00000000000000000000203 = {isa = PBXBuildFile; fileRef = A00000000000000000000103; };
+		A00000000000000000000104 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Weight.swift; sourceTree = "<group>"; };
+		A00000000000000000000204 = {isa = PBXBuildFile; fileRef = A00000000000000000000104; };
+		A00000000000000000000105 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Progress.swift; sourceTree = "<group>"; };
+		A00000000000000000000205 = {isa = PBXBuildFile; fileRef = A00000000000000000000105; };
+		A00000000000000000000106 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
+		A00000000000000000000206 = {isa = PBXBuildFile; fileRef = A00000000000000000000106; };
+		A00000000000000000000107 = {isa = PBXFileReference; lastKnownFileType = text.json; path = Foods.json; sourceTree = "<group>"; };
+		A00000000000000000000207 = {isa = PBXBuildFile; fileRef = A00000000000000000000107; };
+		A00000000000000000000108 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A00000000000000000000208 = {isa = PBXBuildFile; fileRef = A00000000000000000000108; };
+		A00000000000000000000109 = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LiftLog.entitlements; sourceTree = "<group>"; };
+		A00000000000000000000001 = {isa = PBXProject; attributes = { LastUpgradeCheck = 2730; TargetAttributes = { A00000000000000000000002 = { CreatedOnToolsVersion = 27.3; SystemCapabilities = { com.apple.HealthKit = {enabled = 1;}; }; }; }; }; buildConfigurationList = A00000000000000000000011; compatibilityVersion = "Xcode 15.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = A00000000000000000000003; packageReferences = (A00000000000000000000010, ); productRefGroup = A00000000000000000000005; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000002, ); };
+		A00000000000000000000002 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000012; buildPhases = (A00000000000000000000007, A00000000000000000000008, A00000000000000000000009, ); buildRules = (); dependencies = (); name = LiftLog; packageProductDependencies = (A00000000000000000000023, A00000000000000000000021, A00000000000000000000022, ); productName = LiftLog; productReference = A00000000000000000000006; productType = "com.apple.product-type.application"; };
+		A00000000000000000000003 = {isa = PBXGroup; children = (A00000000000000000000004, A00000000000000000000005, ); sourceTree = "<group>"; };
+		A00000000000000000000004 = {isa = PBXGroup; children = (A00000000000000000000100, A00000000000000000000101, A00000000000000000000102, A00000000000000000000103, A00000000000000000000104, A00000000000000000000105, A00000000000000000000106, A00000000000000000000107, A00000000000000000000108, A00000000000000000000109, ); path = App; sourceTree = "<group>"; };
+		A00000000000000000000005 = {isa = PBXGroup; children = (A00000000000000000000006, ); name = Products; sourceTree = "<group>"; };
+		A00000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LiftLog.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000200, A00000000000000000000201, A00000000000000000000202, A00000000000000000000203, A00000000000000000000204, A00000000000000000000205, A00000000000000000000206, ); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000033, A00000000000000000000031, A00000000000000000000032, ); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000207, A00000000000000000000208, ); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000010 = {isa = XCLocalSwiftPackageReference; relativePath = "."; };
+		A00000000000000000000021 = {isa = XCSwiftPackageProductDependency; package = A00000000000000000000010; productName = Training; };
+		A00000000000000000000031 = {isa = PBXBuildFile; productRef = A00000000000000000000021; };
+		A00000000000000000000022 = {isa = XCSwiftPackageProductDependency; package = A00000000000000000000010; productName = Nutrition; };
+		A00000000000000000000032 = {isa = PBXBuildFile; productRef = A00000000000000000000022; };
+		A00000000000000000000011 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000013, A00000000000000000000014, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A00000000000000000000013 = {isa = XCBuildConfiguration; buildSettings = { IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 6.0; CLANG_ENABLE_MODULES = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ENABLE_TESTABILITY = YES; DEBUG_INFORMATION_FORMAT = dwarf; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; }; name = Debug; };
+		A00000000000000000000014 = {isa = XCBuildConfiguration; buildSettings = { IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 6.0; CLANG_ENABLE_MODULES = YES; SWIFT_COMPILATION_MODE = wholemodule; SWIFT_OPTIMIZATION_LEVEL = "-O"; }; name = Release; };
+		A00000000000000000000012 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000015, A00000000000000000000016, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A00000000000000000000015 = {isa = XCBuildConfiguration; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor; CODE_SIGN_ENTITLEMENTS = App/LiftLog.entitlements; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = LiftLog; INFOPLIST_KEY_NSCameraUsageDescription = "Scan food barcodes and product QR codes."; INFOPLIST_KEY_NSHealthShareUsageDescription = "Read your body weight to show trends and suggest nutrition targets."; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1; PRODUCT_BUNDLE_IDENTIFIER = com.jkou.liftlog; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
+		A00000000000000000000016 = {isa = XCBuildConfiguration; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor; CODE_SIGN_ENTITLEMENTS = App/LiftLog.entitlements; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = LiftLog; INFOPLIST_KEY_NSCameraUsageDescription = "Scan food barcodes and product QR codes."; INFOPLIST_KEY_NSHealthShareUsageDescription = "Read your body weight to show trends and suggest nutrition targets."; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1; PRODUCT_BUNDLE_IDENTIFIER = com.jkou.liftlog; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO; TARGETED_DEVICE_FAMILY = 1; }; name = Release; };
+    };
+    rootObject = A00000000000000000000001;
+}
